@@ -1,0 +1,4 @@
+subject,topic,difficulty,type,text,optionA,optionB,optionC,optionD,optionE,optionF,correct,explanation
+Cloud Computing,AWS S3,EASY,SINGLE,"What is the primary purpose of Amazon S3?",Block storage for EC2,Object storage service,Relational database,Container orchestration,,,B,"Amazon S3 is an object storage service offering scalability and durability."
+Cloud Computing,Networking,MEDIUM,MULTIPLE,"Which protocols operate at the Transport Layer (Layer 4) of the OSI model?",TCP,HTTP,UDP,DNS,,,A|C,"TCP and UDP are Layer 4 transport protocols; HTTP and DNS are application layer protocols."
+Databases,Transactions,HARD,SINGLE,"Which ACID property ensures that concurrent transactions do not interfere with each other?",Atomicity,Consistency,Isolation,Durability,,,C,"Isolation guarantees that concurrent transaction execution leaves the database in the same state as serial execution."

@@ -1,0 +1,165 @@
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db-init:
+    build: ./backend/db-init
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_SSL: ${DB_SSL}
+      DB_ADMIN_USER: ${DB_ADMIN_USER}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      EXAM_DB_PASSWORD: ${EXAM_DB_PASSWORD}
+      ATTEMPT_DB_PASSWORD: ${ATTEMPT_DB_PASSWORD}
+      RESULT_DB_PASSWORD: ${RESULT_DB_PASSWORD}
+
+  auth-service:
+    <<: *common
+    build: ./backend/services/auth-service
+    mem_limit: 256m
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    environment:
+      NODE_ENV: "production"
+      PORT: "3001"
+      DB_NAME: "auth_db"
+      DB_USER: "auth_user"
+      DB_PASSWORD: "${AUTH_DB_PASSWORD}"
+      DB_HOST: "${DB_HOST}"
+      DB_PORT: "${DB_PORT}"
+      DB_SSL: "${DB_SSL}"
+      JWT_SECRET: "${JWT_SECRET}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY}"
+      AWS_REGION: "${AWS_REGION}"
+      S3_BUCKET: "${S3_BUCKET}"
+      SNS_TOPIC_ARN: "${SNS_TOPIC_ARN}"
+      COOKIE_SECURE: "${COOKIE_SECURE}"
+      AUTH_SERVICE_URL: "http://auth-service:3001"
+      EXAM_SERVICE_URL: "http://exam-service:3002"
+      ATTEMPT_SERVICE_URL: "http://attempt-service:3003"
+      RESULT_SERVICE_URL: "http://result-service:3004"
+      ADMIN_EMAIL: "${ADMIN_EMAIL}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
+
+  exam-service:
+    <<: *common
+    build: ./backend/services/exam-service
+    mem_limit: 256m
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    environment:
+      NODE_ENV: "production"
+      PORT: "3002"
+      DB_NAME: "exam_db"
+      DB_USER: "exam_user"
+      DB_PASSWORD: "${EXAM_DB_PASSWORD}"
+      DB_HOST: "${DB_HOST}"
+      DB_PORT: "${DB_PORT}"
+      DB_SSL: "${DB_SSL}"
+      JWT_SECRET: "${JWT_SECRET}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY}"
+      AWS_REGION: "${AWS_REGION}"
+      S3_BUCKET: "${S3_BUCKET}"
+      SNS_TOPIC_ARN: "${SNS_TOPIC_ARN}"
+      COOKIE_SECURE: "${COOKIE_SECURE}"
+      AUTH_SERVICE_URL: "http://auth-service:3001"
+      EXAM_SERVICE_URL: "http://exam-service:3002"
+      ATTEMPT_SERVICE_URL: "http://attempt-service:3003"
+      RESULT_SERVICE_URL: "http://result-service:3004"
+
+  attempt-service:
+    <<: *common
+    build: ./backend/services/attempt-service
+    mem_limit: 256m
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    environment:
+      NODE_ENV: "production"
+      PORT: "3003"
+      DB_NAME: "attempt_db"
+      DB_USER: "attempt_user"
+      DB_PASSWORD: "${ATTEMPT_DB_PASSWORD}"
+      DB_HOST: "${DB_HOST}"
+      DB_PORT: "${DB_PORT}"
+      DB_SSL: "${DB_SSL}"
+      JWT_SECRET: "${JWT_SECRET}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY}"
+      AWS_REGION: "${AWS_REGION}"
+      S3_BUCKET: "${S3_BUCKET}"
+      SNS_TOPIC_ARN: "${SNS_TOPIC_ARN}"
+      COOKIE_SECURE: "${COOKIE_SECURE}"
+      AUTH_SERVICE_URL: "http://auth-service:3001"
+      EXAM_SERVICE_URL: "http://exam-service:3002"
+      ATTEMPT_SERVICE_URL: "http://attempt-service:3003"
+      RESULT_SERVICE_URL: "http://result-service:3004"
+
+  result-service:
+    <<: *common
+    build: ./backend/services/result-service
+    mem_limit: 256m
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    environment:
+      NODE_ENV: "production"
+      PORT: "3004"
+      DB_NAME: "result_db"
+      DB_USER: "result_user"
+      DB_PASSWORD: "${RESULT_DB_PASSWORD}"
+      DB_HOST: "${DB_HOST}"
+      DB_PORT: "${DB_PORT}"
+      DB_SSL: "${DB_SSL}"
+      JWT_SECRET: "${JWT_SECRET}"
+      INTERNAL_API_KEY: "${INTERNAL_API_KEY}"
+      AWS_REGION: "${AWS_REGION}"
+      S3_BUCKET: "${S3_BUCKET}"
+      SNS_TOPIC_ARN: "${SNS_TOPIC_ARN}"
+      COOKIE_SECURE: "${COOKIE_SECURE}"
+      AUTH_SERVICE_URL: "http://auth-service:3001"
+      EXAM_SERVICE_URL: "http://exam-service:3002"
+      ATTEMPT_SERVICE_URL: "http://attempt-service:3003"
+      RESULT_SERVICE_URL: "http://result-service:3004"
+
+  frontend:
+    <<: *common
+    build: ./frontend
+    mem_limit: 128m
+
+  edge:
+    <<: *common
+    image: caddy:2
+    mem_limit: 128m
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [frontend]
+
+volumes:
+  caddy_data:

@@ -1,0 +1,752 @@
+openapi: 3.0.3
+info:
+  title: Online MCQ Exam Portal API
+  version: 1.0.0
+  description: >
+    Backend microservices API for the Online MCQ Exam Portal.
+    Authentication uses an httpOnly SameSite=Strict cookie named `token`.
+    All state-changing requests under `/api/*` require header `X-Requested-With: exam-portal`.
+servers:
+  - url: https://{siteAddress}
+    variables:
+      siteAddress:
+        default: localhost
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: token
+  parameters:
+    CsrfHeader:
+      name: X-Requested-With
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [exam-portal]
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSizeParam:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SearchParam:
+      name: search
+      in: query
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items: {}
+    PaginationMeta:
+      type: object
+      required: [page, pageSize, total]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+    PublicUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [ADMIN, STUDENT]
+        mustChangePassword:
+          type: boolean
+    QuestionOption:
+      type: object
+      required: [key, text]
+      properties:
+        key:
+          type: string
+          enum: [A, B, C, D, E, F]
+        text:
+          type: string
+    QuestionInput:
+      type: object
+      required: [subject, topic, difficulty, type, text, options, correct]
+      properties:
+        subject:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          type: string
+          enum: [EASY, MEDIUM, HARD]
+        type:
+          type: string
+          enum: [SINGLE, MULTIPLE]
+        text:
+          type: string
+        options:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/QuestionOption'
+        correct:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [A, B, C, D, E, F]
+        explanation:
+          type: string
+    ExamObject:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        instructions:
+          type: string
+        durationMinutes:
+          type: integer
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        marksPerQuestion:
+          type: number
+        negativeMarks:
+          type: number
+        passPercentage:
+          type: number
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        status:
+          type: string
+          enum: [DRAFT, PUBLISHED, CLOSED]
+        showResultToStudent:
+          type: boolean
+    AttemptStudentView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        examId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum: [IN_PROGRESS, SUBMITTED, AUTO_SUBMITTED]
+        serverTime:
+          type: string
+          format: date-time
+        deadlineAt:
+          type: string
+          format: date-time
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              type:
+                type: string
+                enum: [SINGLE, MULTIPLE]
+              options:
+                type: array
+                items:
+                  $ref: '#/components/schemas/QuestionOption'
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+              selected:
+                type: array
+                items:
+                  type: string
+              markedForReview:
+                type: boolean
+              seq:
+                type: integer
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Authenticated; sets httpOnly cookie `token`
+        '401':
+          description: Invalid credentials
+        '429':
+          description: Too many failed login attempts for this email
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Logged out
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Current authenticated user
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password updated
+  /api/users:
+    get:
+      tags: [Users]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: Paginated users list (ADMIN)
+    post:
+      tags: [Users]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '201':
+          description: User created (ADMIN)
+  /api/users/{id}:
+    patch:
+      tags: [Users]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: User updated (ADMIN)
+  /api/users/{id}/reset-password:
+    post:
+      tags: [Users]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Temporary password generated and mustChangePassword set to true
+  /api/users/import:
+    post:
+      tags: [Users]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: CSV import summary
+  /api/questions:
+    get:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/SearchParam'
+        - name: subject
+          in: query
+          schema: { type: string }
+        - name: topic
+          in: query
+          schema: { type: string }
+        - name: difficulty
+          in: query
+          schema: { type: string, enum: [EASY, MEDIUM, HARD] }
+      responses:
+        '200':
+          description: Paginated questions (ADMIN)
+    post:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionInput'
+      responses:
+        '201':
+          description: Question created
+  /api/questions/{id}:
+    get:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Question detail
+    put:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Question updated (version incremented)
+    delete:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Question soft-deleted
+  /api/questions/import:
+    post:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: dryRun
+          in: query
+          schema: { type: boolean, default: false }
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Import summary `{valid, invalid, duplicates, errors}`
+  /api/questions/export:
+    get:
+      tags: [Questions]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [json, csv] }
+      responses:
+        '200':
+          description: Exported JSON or CSV file
+  /api/exams:
+    get:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Paginated exams (ADMIN)
+    post:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '201':
+          description: Exam created in DRAFT status
+  /api/exams/mine:
+    get:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Assigned published/closed exams for logged-in student
+  /api/exams/{id}:
+    get:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Exam details
+    put:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Exam updated
+    delete:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Exam deleted
+  /api/exams/{id}/questions:
+    put:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Exam questions updated
+  /api/exams/{id}/assignments:
+    put:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Student assignments updated
+  /api/exams/{id}/publish:
+    post:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Exam published
+  /api/exams/{id}/close:
+    post:
+      tags: [Exams]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Exam closed
+  /api/attempts:
+    post:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examId]
+              properties:
+                examId:
+                  type: string
+      responses:
+        '200':
+          description: Started or resumed attempt (without answer keys)
+    get:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: examId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Live monitor list of attempts (ADMIN)
+  /api/attempts/mine:
+    get:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Student's own attempts
+  /api/attempts/{id}:
+    get:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Attempt state and sanitized paper
+  /api/attempts/{id}/answers/{questionId}:
+    put:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: questionId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selected, markedForReview, seq]
+              properties:
+                selected:
+                  type: array
+                  items: { type: string }
+                markedForReview:
+                  type: boolean
+                seq:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: Answer saved (or ignored if stale seq)
+        '409':
+          description: Deadline exceeded or already submitted
+  /api/attempts/{id}/submit:
+    post:
+      tags: [Attempts]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Attempt submitted (idempotent)
+  /api/results/mine:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Student's published results
+  /api/results/mine/{attemptId}:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Detailed result breakdown for published exam
+  /api/results:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: examId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated exam results (ADMIN)
+  /api/results/summary:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: examId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Exam analytics, per-question accuracy, and rank list (ADMIN)
+  /api/results/publish:
+    post:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examId]
+              properties:
+                examId: { type: string }
+      responses:
+        '200':
+          description: Results published
+  /api/results/regrade:
+    post:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [examId]
+              properties:
+                examId: { type: string }
+      responses:
+        '200':
+          description: Results regraded with latest answer keys and audited
+  /api/results/export:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: examId
+          in: query
+          required: true
+          schema: { type: string }
+        - name: format
+          in: query
+          required: true
+          schema: { type: string, enum: [csv, xlsx, pdf] }
+      responses:
+        '200':
+          description: Exported file download
+  /api/results/export-all:
+    get:
+      tags: [Results]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Complete ZIP archive of all exams, results, and per-student answers

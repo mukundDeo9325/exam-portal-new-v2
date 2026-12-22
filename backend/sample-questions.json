@@ -1,0 +1,62 @@
+[
+  {
+    "subject": "Cloud Computing",
+    "topic": "AWS EC2",
+    "difficulty": "EASY",
+    "type": "SINGLE",
+    "text": "Which AWS service provides resizable virtual server capacity in the cloud?",
+    "options": [
+      { "key": "A", "text": "Amazon S3" },
+      { "key": "B", "text": "Amazon EC2" },
+      { "key": "C", "text": "Amazon RDS" },
+      { "key": "D", "text": "Amazon SNS" }
+    ],
+    "correct": ["B"],
+    "explanation": "Amazon Elastic Compute Cloud (EC2) provides scalable virtual machines in AWS."
+  },
+  {
+    "subject": "Cloud Computing",
+    "topic": "AWS Security",
+    "difficulty": "MEDIUM",
+    "type": "MULTIPLE",
+    "text": "Which of the following are AWS best practices for granting EC2 instances access to S3?",
+    "options": [
+      { "key": "A", "text": "Attach an IAM role to the EC2 instance" },
+      { "key": "B", "text": "Hardcode IAM access keys inside application code" },
+      { "key": "C", "text": "Apply least-privilege permissions to the IAM role policy" },
+      { "key": "D", "text": "Make the S3 bucket publicly writable" }
+    ],
+    "correct": ["A", "C"],
+    "explanation": "Using an EC2 instance IAM role with least-privilege permissions avoids static credentials."
+  },
+  {
+    "subject": "Databases",
+    "topic": "MySQL",
+    "difficulty": "EASY",
+    "type": "SINGLE",
+    "text": "Which SQL clause is used to filter grouped rows after aggregation?",
+    "options": [
+      { "key": "A", "text": "WHERE" },
+      { "key": "B", "text": "HAVING" },
+      { "key": "C", "text": "ORDER BY" },
+      { "key": "D", "text": "LIMIT" }
+    ],
+    "correct": ["B"],
+    "explanation": "HAVING filters groups created by GROUP BY, whereas WHERE filters individual rows before grouping."
+  },
+  {
+    "subject": "Web Security",
+    "topic": "HTTP Cookies",
+    "difficulty": "HARD",
+    "type": "MULTIPLE",
+    "text": "Which cookie attributes help mitigate XSS token theft and CSRF attacks?",
+    "options": [
+      { "key": "A", "text": "HttpOnly" },
+      { "key": "B", "text": "SameSite=Strict" },
+      { "key": "C", "text": "Max-Age=0" },
+      { "key": "D", "text": "Domain=*" }
+    ],
+    "correct": ["A", "B"],
+    "explanation": "HttpOnly blocks JavaScript access to the cookie, and SameSite=Strict prevents cross-site request cookie transmission."
+  }
+]
